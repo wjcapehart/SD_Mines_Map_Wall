@@ -29,7 +29,7 @@
 #   * [Cartopy](https://scitools.org.uk/cartopy/docs/latest/): Geospatial data processing in order to produce maps and other geospatial data analyses.
 # 
 
-# In[1]:
+# In[ ]:
 
 
 ####################################################
@@ -99,7 +99,7 @@ from   siphon.catalog     import TDSCatalog
 # 
 # The user should also 
 
-# In[2]:
+# In[ ]:
 
 
 ####################################################
@@ -163,7 +163,7 @@ geospatial_lon_min = Fixed_geospatial_lon_min
 # 
 # ![Faded NWSStormClearReflectivity](https://kyrill.ias.sdsmt.edu/wjc/eduresources/NWSStormClearReflectivity.png)
 
-# In[3]:
+# In[ ]:
 
 
 ####################################################
@@ -231,7 +231,7 @@ cmap = ListedColormap(cmap)
 # Currently, we only do a three-hour loop with the assumption that we should expect a radar image every four minutes.  If not available, these will be replaced by a plain map of the radar coverage area.
 # 
 
-# In[4]:
+# In[ ]:
 
 
 ####################################################
@@ -285,7 +285,7 @@ mclaury_lat =   44.074921
 # 
 # The local timezone is pulled from the using the station_id.  This uses [Jannik Kissinger's timezone finder](https://timezonefinder.readthedocs.io/en/latest/) to link the station_id's latitude and longitude to a timezone.
 
-# In[5]:
+# In[ ]:
 
 
 ####################################################
@@ -318,7 +318,7 @@ tz     = tf.certain_timezone_at(lng = airport_database_IATA[station_id]['lon'],
 # 
 # This is looped over the 4-hr product period.
 
-# In[6]:
+# In[ ]:
 
 
 ####################################################
@@ -328,14 +328,20 @@ tz     = tf.certain_timezone_at(lng = airport_database_IATA[station_id]['lon'],
 # Pull Text-Based METARS from UNIDATA NOAAPORT Experimental Site
 #
 
-# cat = siphcat.TDSCatalog('https://thredds-dev.unidata.ucar.edu/thredds/catalog/noaaport/text/metar/catalog.xml')
+# cat = siphcat.TDSCatalog('https://thredds.ucar.edu/thredds/fileServer/noaaport/text/metar/catalog.xml')
 
 #
 # Extraction File Text Model
 #
 # https://thredds-test.unidata.ucar.edu/thredds/fileServer/noaaport/text/metar/metar_20210924_0000.txt
 
-
+metar_dataframe = pd.DataFrame(columns=["cloud_eights",
+                                        "air_temperature",
+                                         "dew_point_temperature",
+                                         "visibility_sm",
+                                         "latitude",
+                                         "longitude",
+                                         "dist_from_sdsmt"])
 first = True
 for datehour in siphon_pulls_YYYYMMDD_HH:
 
@@ -351,11 +357,12 @@ for datehour in siphon_pulls_YYYYMMDD_HH:
     # Pull File 
 
     print("downloading "+ metar_url)
-    with urllib.request.urlopen(metar_url) as response, open(metar_file, 'wb') as out_file:
-        shutil.copyfileobj(response, out_file)
-
-    print("cracking "+metar_file)
     try:
+
+        with urllib.request.urlopen(metar_url) as response, open(metar_file, 'wb') as out_file:
+            shutil.copyfileobj(response, out_file)
+
+        print("cracking "+metar_file)
         indata = mpio.metar.parse_metar_file(metar_file)
         if first:
             first = False
@@ -364,54 +371,59 @@ for datehour in siphon_pulls_YYYYMMDD_HH:
             metar_dataframe = pd.concat(objs = [metar_dataframe,indata],
                                         axis =                  "index")
             metar_dataframe = metar_dataframe.drop_duplicates()
-    except ValueError:
+    except:  #ValueError:
         print("BALLS! Parse Error")
         error_404 = True
         pass
 
 # Cookiecut the Radar Domain Metars and Clean Data Table
 
-metar_dataframe = metar_dataframe[(metar_dataframe['latitude']  > geospatial_lat_min) & 
-                                  (metar_dataframe['latitude']  < geospatial_lat_max) &
-                                  (metar_dataframe['longitude'] > geospatial_lon_min) &
-                                  (metar_dataframe['longitude'] < geospatial_lon_max) ]
+try:
+    metar_dataframe = metar_dataframe[(metar_dataframe['latitude']  > geospatial_lat_min) & 
+                                      (metar_dataframe['latitude']  < geospatial_lat_max) &
+                                      (metar_dataframe['longitude'] > geospatial_lon_min) &
+                                      (metar_dataframe['longitude'] < geospatial_lon_max) ]
 
-metar_dataframe = metar_dataframe.drop(["station_id",
-                                        "current_wx2_symbol",
-                                        "current_wx3_symbol",
-                                        "current_wx1",
-                                        "current_wx2",
-                                        "current_wx3",
-                                        "altimeter",
-                                        "remarks",
-                                        "wind_direction",
-                                        "wind_speed",
-                                        "low_cloud_type", 
-                                        "low_cloud_level", 
-                                        "medium_cloud_type",
-                                        "medium_cloud_level", 
-                                        "high_cloud_type", 
-                                        "high_cloud_level",
-                                        "highest_cloud_type", 
-                                        "highest_cloud_level"], axis=1)
+    metar_dataframe = metar_dataframe.drop(["station_id",
+                                            "current_wx2_symbol",
+                                            "current_wx3_symbol",
+                                            "current_wx1",
+                                            "current_wx2",
+                                            "current_wx3",
+                                            "altimeter",
+                                            "remarks",
+                                            "wind_direction",
+                                            "wind_speed",
+                                            "low_cloud_type", 
+                                            "low_cloud_level", 
+                                            "medium_cloud_type",
+                                            "medium_cloud_level", 
+                                            "high_cloud_type", 
+                                            "high_cloud_level",
+                                            "highest_cloud_type", 
+                                            "highest_cloud_level"], axis=1)
 
-metar_dataframe = metar_dataframe.sort_values("date_time").reset_index()
+    metar_dataframe = metar_dataframe.sort_values("date_time").reset_index()
 
-metar_dataframe = metar_dataframe.rename(columns={'cloud_coverage': 'cloud_eights', 
-                                                  'visibility':'visibility_sm',
-                                                  'station_id': 'ICAO_id'})
+    metar_dataframe = metar_dataframe.rename(columns={'cloud_coverage': 'cloud_eights', 
+                                                      'visibility':'visibility_sm',
+                                                      'station_id': 'ICAO_id'})
 
-# Convert Units for Metars (cloud cover, visibility, temps etc)
+    # Convert Units for Metars (cloud cover, visibility, temps etc)
 
-metar_dataframe['cloud_eights']          = (8 * metar_dataframe['cloud_eights']/10).fillna(10).values.astype(int)
-metar_dataframe['air_temperature']       = ( metar_dataframe['air_temperature'] * 9/5) + 32
-metar_dataframe['dew_point_temperature'] = ( metar_dataframe['dew_point_temperature'] * 9/5) + 32
-metar_dataframe['visibility_sm']         = np.round(metar_dataframe['visibility_sm'] / 1609.34,decimals=1)
-metar_dataframe["dist_from_sdsmt"]       = np.nan
+    metar_dataframe['cloud_eights']          = (8 * metar_dataframe['cloud_eights']/10).fillna(10).values.astype(int)
+    metar_dataframe['air_temperature']       = ( metar_dataframe['air_temperature'] * 9/5) + 32
+    metar_dataframe['dew_point_temperature'] = ( metar_dataframe['dew_point_temperature'] * 9/5) + 32
+    metar_dataframe['visibility_sm']         = np.round(metar_dataframe['visibility_sm'] / 1609.34,decimals=1)
+    metar_dataframe["dist_from_sdsmt"]       = np.nan
 
-for index, row in metar_dataframe.iterrows():
-    metar_dataframe.loc[index,"dist_from_sdsmt"] = haversine.haversine_vector([    mclaury_lat,      mclaury_lon],
-                                                        [row["latitude"], row["longitude"]], comb=True)
+    for index, row in metar_dataframe.iterrows():
+        metar_dataframe.loc[index,"dist_from_sdsmt"] = haversine.haversine_vector([    mclaury_lat,      mclaury_lon],
+                                                            [row["latitude"], row["longitude"]], comb=True)
+except:
+    print("No Metar Data Avaiable")
+
+
 
 #
 ####################################################
@@ -435,7 +447,7 @@ for index, row in metar_dataframe.iterrows():
 # [https://stackoverflow.com/questions/69923496/sorting-a-tdscatalog-list-for-loops-and-animations](https://stackoverflow.com/questions/69923496/sorting-a-tdscatalog-list-for-loops-and-animations)
 # 
 
-# In[7]:
+# In[ ]:
 
 
 ####################################################
@@ -518,7 +530,7 @@ print("  end time: ",time_now)
 # 7.  And we're done!
 # 
 
-# In[8]:
+# In[ ]:
 
 
 ####################################################
@@ -615,6 +627,11 @@ def radar_plotting_func(name_index):
                                             #Level3_UDX_N0B_20220819_0415.nids
         time_utc = datetime.strptime(name[15:-5],"%Y%m%d_%H%M")
 
+    print("radar_time:",time_utc)
+    valid_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").strftime("%Y-%m-%d %H:%M:%S %Z")
+    local_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").tz_convert(tz=tz).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
     #
     ###################################
 
@@ -622,43 +639,45 @@ def radar_plotting_func(name_index):
     #
     # Pull the observation window for this image's window and also record relative staleness for plotting.
     #
+    try:
+        metar_dataframe['staleness']     = (time_utc-metar_dataframe['date_time'])/ np.timedelta64(1, 'm')
+        metar_dataframe['abs_staleness'] =  np.abs( metar_dataframe['staleness'] )
 
-    metar_dataframe['staleness']     = (time_utc-metar_dataframe['date_time'])/ np.timedelta64(1, 'm')
-    metar_dataframe['abs_staleness'] =  np.abs( metar_dataframe['staleness'] )
+        local_metars = metar_dataframe[(metar_dataframe['abs_staleness'] < metar_time_spread/2) ].copy()
+        mystations   = local_metars["ICAO_id"].unique()
 
-    local_metars = metar_dataframe[(metar_dataframe['abs_staleness'] < metar_time_spread/2) ].copy()
-    mystations   = local_metars["ICAO_id"].unique()
+        first = True
 
-    first = True
+        for mystation in mystations:
+            deleteme  = local_metars[local_metars["ICAO_id"] == mystation].copy().sort_values("abs_staleness")
+            deleteme2 = deleteme[deleteme["abs_staleness"]   == np.min(deleteme["abs_staleness"]) ]
+            if (first) :
+                first = False
+                recent_local_metars = deleteme2
+            else:
+                recent_local_metars = pd.concat([recent_local_metars,deleteme2])
 
-    for mystation in mystations:
-        deleteme  = local_metars[local_metars["ICAO_id"] == mystation].copy().sort_values("abs_staleness")
-        deleteme2 = deleteme[deleteme["abs_staleness"]   == np.min(deleteme["abs_staleness"]) ]
-        if (first) :
-            first = False
-            recent_local_metars = deleteme2
-        else:
-            recent_local_metars = pd.concat([recent_local_metars,deleteme2])
+            del deleteme2
+            del deleteme
 
-        del deleteme2
-        del deleteme
+        del local_metars
+        del mystations
 
-    del local_metars
-    del mystations
+        recent_local_metars = recent_local_metars.sort_values(["abs_staleness"],ascending=False).reset_index()
 
-    recent_local_metars = recent_local_metars.sort_values(["abs_staleness"],ascending=False).reset_index()
+        alpha_array                 = 1-(np.abs(recent_local_metars['abs_staleness'])/metar_time_spread*1.2).to_numpy()
 
-    alpha_array                 = 1-(np.abs(recent_local_metars['abs_staleness'])/metar_time_spread*1.2).to_numpy()
+        alpha_array[ alpha_array<0] = 0
+        alpha_array[ alpha_array>1] = 1
 
-    alpha_array[ alpha_array<0] = 0
-    alpha_array[ alpha_array>1] = 1
+        recent_local_metars['alpha'] = alpha_array
 
-    recent_local_metars['alpha'] = alpha_array
+        valid_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").strftime("%Y-%m-%d %H:%M:%S %Z")
+        local_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").tz_convert(tz=tz).strftime("%Y-%m-%d %H:%M:%S %Z")
 
-    valid_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").strftime("%Y-%m-%d %H:%M:%S %Z")
-    local_time = pd.to_datetime(time_utc).tz_localize(tz="UTC").tz_convert(tz=tz).strftime("%Y-%m-%d %H:%M:%S %Z")
-
-    print(valid_time + "  (" + local_time+")")
+        print(valid_time + "  (" + local_time+")")
+    except:
+        print("Metar Failure")
 
     #
     ###################################
@@ -786,56 +805,60 @@ def radar_plotting_func(name_index):
         print("blank map")
         noradar = True
 
-    #
-    # Loop over METAR Station Models
-    #
 
-    print(         "number of obs",
-          len(recent_local_metars))
+    try:
+        #
+        # Loop over METAR Station Models
+        #
 
-    for i in range(0,len(recent_local_metars)) :
+        print(         "number of obs",
+              len(recent_local_metars))
 
-        single_row = recent_local_metars.loc[i]
+        for i in range(0,len(recent_local_metars)) :
 
-        stationplot = StationPlot(ax, 
-                                  single_row['longitude'], 
-                                  single_row['latitude'], 
-                                  transform = ccrs.PlateCarree(),
-                                  fontsize  = 12,
-                                  alpha     = single_row["alpha"])
+            single_row = recent_local_metars.loc[i]
 
-        stationplot.plot_parameter('NW', 
-                                   np.array([single_row['air_temperature']]), 
-                                   color = Mines_Blue)
-        stationplot.plot_parameter('SW', 
-                                   np.array([single_row['dew_point_temperature']]), 
-                                   color = Mines_Blue)
-        stationplot.plot_parameter('NE', 
-                                   np.array([single_row['air_pressure_at_sea_level']]),  
-                                   color = Mines_Blue)
-        stationplot.plot_parameter('SE',
-                                   np.array([single_row['staleness']]),
-                                   color = Mines_Blue)
+            stationplot = StationPlot(ax, 
+                                      single_row['longitude'], 
+                                      single_row['latitude'], 
+                                      transform = ccrs.PlateCarree(),
+                                      fontsize  = 12,
+                                      alpha     = single_row["alpha"])
 
-        stationplot.plot_symbol('C', 
-                                np.array([single_row['cloud_eights']]), 
-                                sky_cover,
-                                color = Mines_Blue)
-        stationplot.plot_symbol('W', 
-                                np.array([single_row['current_wx1_symbol']]), 
-                                current_weather,
-                                color = Mines_Blue)
+            stationplot.plot_parameter('NW', 
+                                       np.array([single_row['air_temperature']]), 
+                                       color = Mines_Blue)
+            stationplot.plot_parameter('SW', 
+                                       np.array([single_row['dew_point_temperature']]), 
+                                       color = Mines_Blue)
+            stationplot.plot_parameter('NE', 
+                                       np.array([single_row['air_pressure_at_sea_level']]),  
+                                       color = Mines_Blue)
+            stationplot.plot_parameter('SE',
+                                       np.array([single_row['staleness']]),
+                                       color = Mines_Blue)
 
-        stationplot.plot_text((2, 0), 
-                              np.array([single_row['ICAO_id']]), 
-                              color = Mines_Blue)
-        stationplot.plot_barb(np.array([single_row['eastward_wind']]), 
-                              np.array([single_row['northward_wind']]),
-                              color = Mines_Blue)
+            stationplot.plot_symbol('C', 
+                                    np.array([single_row['cloud_eights']]), 
+                                    sky_cover,
+                                    color = Mines_Blue)
+            stationplot.plot_symbol('W', 
+                                    np.array([single_row['current_wx1_symbol']]), 
+                                    current_weather,
+                                    color = Mines_Blue)
 
-        del single_row
+            stationplot.plot_text((2, 0), 
+                                  np.array([single_row['ICAO_id']]), 
+                                  color = Mines_Blue)
+            stationplot.plot_barb(np.array([single_row['eastward_wind']]), 
+                                  np.array([single_row['northward_wind']]),
+                                  color = Mines_Blue)
 
-    del recent_local_metars 
+            del single_row
+
+        del recent_local_metars 
+    except:
+        print("Metar Failure")
 
     #
     ###################################
@@ -946,7 +969,7 @@ def radar_plotting_func(name_index):
 # If the first instance of the big plotting function returns an error, return a diagnostic message which indicates that there are no radar files available during the current run.
 # 
 
-# In[9]:
+# In[ ]:
 
 
 #try: 
@@ -959,7 +982,7 @@ radar_plotting_func(0)
 # 
 # Use th [Joblib.Parallel()](https://joblib.readthedocs.io/en/stable/generated/joblib.Parallel.html) class to run the radar script in parallel for speedy results.
 
-# In[10]:
+# In[ ]:
 
 
 ####################################################
@@ -1001,7 +1024,7 @@ print("Done")
 # 
 # In the event that there are *zero* radar plots.  The Big Plot Function will not be executed.  A faster simpler plot series is below that follows the same tasks in the Big Plot Function with the exception of pulling the radar data and plotting it.  The only thing that will be rendered will be the station plots using the same transparent=stale trick.
 
-# In[11]:
+# In[ ]:
 
 
 #####################################################
@@ -1259,7 +1282,7 @@ if (len(sorted(catalog.datasets)) == 0) :
 # Rather than using Python's animation feature (which is wanting in some areas, we will use the classic [ImageMagik "convert" utility](https://imagemagick.org/script/convert.php) to create a high-quality animated gif. 
 # 
 
-# In[12]:
+# In[ ]:
 
 
 ##################################################
@@ -1291,19 +1314,19 @@ print()
 # # Finally...
 # As they used to say with the MM5 "decks"...
 
-# In[13]:
+# In[ ]:
 
 
 print("We're Out a Here Like Vladimir!")
 
 
-# In[14]:
+# In[ ]:
 
 
 
 
 
-# In[15]:
+# In[ ]:
 
 
 
@@ -1361,6 +1384,18 @@ print("We're Out a Here Like Vladimir!")
 # plt.close()
 # 
 # print("Standalone StationPlot Done!")
+
+# In[ ]:
+
+
+
+
+
+# In[ ]:
+
+
+
+
 
 # In[ ]:
 
